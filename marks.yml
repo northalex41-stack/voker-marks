@@ -1,0 +1,54 @@
+name: Marks numbers
+
+on:
+  schedule:
+    - cron: '17 4 * * *'      # every day at 04:17 UTC
+  workflow_dispatch:          # and by hand: Actions, Marks numbers, Run workflow
+
+permissions: {}
+
+concurrency:
+  group: marks
+  cancel-in-progress: false
+
+jobs:
+  numbers:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the numbers from Wargaming
+        run: python3 get_marks.py
+        env:
+          WG_APPLICATION_ID: ${{ secrets.WG_APPLICATION_ID }}
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: public
+      - id: page
+        uses: actions/deploy-pages@v5.0.1
+
+  # GitHub stops the daily job of a public project after 60 days without any change. So once a month the date is written here.
+  still-in-use:
+    needs: numbers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 2592000 ]; then
+            date -u +%Y-%m-%d > last_check.txt
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add last_check.txt
+            git commit -m 'The daily job works'
+            git push
+          fi
